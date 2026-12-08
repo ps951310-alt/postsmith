@@ -20,7 +20,7 @@ Most "AI post generators" produce the same generic, hype-filled posts. Postsmith
 - Audience targeting: tech & AI, finance, career & leadership, founders, sales & GTM
 - Short / medium / long lengths, with a live 3,000-character LinkedIn limit check
 - Optional web search for fresh context on trending topics
-- One-click copy
+- One-click copy, or download all drafts as a Markdown file
 - Light and dark mode
 
 ## Quick start
@@ -40,7 +40,7 @@ Your API key and inputs go directly from your browser to `api.anthropic.com`. No
 - [ ] Save and reuse your own custom style presets
 - [ ] "Trending now" topic suggestions per audience
 - [ ] Hook-line A/B variants
-- [ ] Export drafts to Markdown
+- [x] Export drafts to Markdown
 - [ ] Hindi and other language support
 
 ## Contributing

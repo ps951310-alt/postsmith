@@ -111,6 +111,9 @@
   </form>
 
   <div id="status" role="status"></div>
+  <div id="exportBar" style="display:none;margin-bottom:16px">
+    <button class="ghost" id="exportMd" type="button">Download all drafts as Markdown</button>
+  </div>
   <div id="drafts"></div>
 
   <footer>
@@ -185,7 +188,40 @@ async function generate(v) {
   return text.split(/^\s*=====\s*$/m).map(s => s.trim()).filter(Boolean);
 }
 
+let lastRun = null;
+
+function toMarkdown(run) {
+  const lines = [
+    `# LinkedIn drafts: ${run.topic}`,
+    "",
+    `- Audience: ${run.audience}`,
+    `- Style: ${run.style}`,
+    `- Generated: ${new Date().toLocaleString()}`,
+    ""
+  ];
+  run.drafts.forEach((d, i) => lines.push(`## Draft ${i + 1}`, "", d, ""));
+  return lines.join("\n");
+}
+
+function slugify(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "drafts";
+}
+
+$("exportMd").addEventListener("click", () => {
+  if (!lastRun) return;
+  const blob = new Blob([toMarkdown(lastRun)], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `postsmith-${slugify(lastRun.topic)}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
 function render(drafts) {
+  $("exportBar").style.display = drafts.length ? "block" : "none";
   const box = $("drafts"); box.innerHTML = "";
   drafts.forEach((d, i) => {
     const card = document.createElement("div"); card.className = "draft";
@@ -216,10 +252,11 @@ $("form").addEventListener("submit", async e => {
     else localStorage.removeItem("postsmith_key");
   } catch (_) {}
 
-  $("go").disabled = true; setStatus("Writing drafts…"); $("drafts").innerHTML = "";
+  $("go").disabled = true; setStatus("Writing drafts…"); $("drafts").innerHTML = ""; $("exportBar").style.display = "none";
   try {
     const drafts = await generate(v);
     if (!drafts.length) throw new Error("No drafts came back. Try again.");
+    lastRun = { topic: v.topic, audience: v.audience, style: v.style, drafts };
     render(drafts); setStatus("");
   } catch (err) {
     setStatus(err.message, true);
