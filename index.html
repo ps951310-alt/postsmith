@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postsmith — AI LinkedIn post drafts</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66;
+    --line: #e3e1da; --accent: #0a66c2; --accent-ink: #ffffff; --warn: #b4441c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151513; --card: #1f1f1c; --ink: #ecebe6; --muted: #a09f98; --line: #34332f; --accent: #4f9be8; --accent-ink: #0b0b0a; --warn: #f08a5d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+  .sub { margin: 0 0 24px; color: var(--muted); }
+  form, .draft { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  .full { grid-column: 1 / -1; }
+  label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .hint { font-weight: 400; color: var(--muted); }
+  input, select, textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 72px; resize: vertical; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row input[type=checkbox] { width: auto; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 10px 18px; font: inherit; font-weight: 600; }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .primary:disabled { opacity: .6; cursor: wait; }
+  .ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); padding: 6px 12px; font-size: 13px; }
+  #status { margin: 16px 0; color: var(--muted); min-height: 1.5em; }
+  #status.error { color: var(--warn); }
+  #drafts { display: grid; gap: 16px; }
+  .draft pre { white-space: pre-wrap; font: inherit; margin: 0 0 12px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; }
+  .over { color: var(--warn); font-weight: 600; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Postsmith</h1>
+  <p class="sub">Draft LinkedIn posts in a style you pick, on topics you care about. You review and post them yourself.</p>
+
+  <form id="form" autocomplete="off">
+    <div class="grid">
+      <div class="full">
+        <label for="apiKey">Anthropic API key <span class="hint">— stays in your browser, sent only to api.anthropic.com</span></label>
+        <input id="apiKey" type="password" placeholder="sk-ant-..." required>
+        <div class="row" style="margin-top:6px">
+          <input id="rememberKey" type="checkbox"><label for="rememberKey" style="margin:0;font-weight:400">Remember on this device</label>
+        </div>
+      </div>
+
+      <div class="full">
+        <label for="topic">Topic</label>
+        <input id="topic" placeholder="e.g. Why most AI pilots never reach production" required>
+      </div>
+
+      <div class="full">
+        <label for="points">Your points, story or opinion <span class="hint">— optional, but this is what makes it sound like you</span></label>
+        <textarea id="points" placeholder="A real experience, a number you saw, a take you disagree with..."></textarea>
+      </div>
+
+      <div>
+        <label for="audience">Audience</label>
+        <select id="audience">
+          <option>Tech &amp; AI professionals</option>
+          <option>Finance &amp; investing</option>
+          <option>Career &amp; leadership</option>
+          <option>Founders &amp; business</option>
+          <option>Sales &amp; GTM</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="style">Style preset</label>
+        <select id="style"></select>
+      </div>
+
+      <div>
+        <label for="length">Length</label>
+        <select id="length">
+          <option value="short">Short (~80 words)</option>
+          <option value="medium" selected>Medium (~180 words)</option>
+          <option value="long">Long (~300 words)</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="count">Drafts</label>
+        <select id="count">
+          <option>1</option><option>2</option><option selected>3</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="model">Model</label>
+        <input id="model" value="claude-sonnet-5-5">
+      </div>
+
+      <div class="row" style="align-self:end">
+        <input id="useSearch" type="checkbox">
+        <label for="useSearch" style="margin:0;font-weight:400">Use web search for fresh context</label>
+      </div>
+    </div>
+    <div style="margin-top:18px"><button class="primary" id="go" type="submit">Generate drafts</button></div>
+  </form>
+
+  <div id="status" role="status"></div>
+  <div id="drafts"></div>
+
+  <footer>
+    Open source under the MIT license. Postsmith never posts for you — copy a draft, edit it, and publish it yourself.
+  </footer>
+</main>
+
+<script>
+const STYLES = {
+  "Blunt storyteller": "Open with a short, uncomfortable truth. Tell one concrete personal story. Short paragraphs, plain words, no corporate language. End with a candid takeaway, not a question.",
+  "Practical mentor": "Warm and direct. Open with a relatable problem, then give 3-5 numbered, actionable lessons. Close with one encouraging line.",
+  "Data-driven analyst": "Lead with a specific number or fact. Explain what it means and why most people misread it. Measured tone, no hype.",
+  "Contrarian take": "State a popular belief, then argue against it with clear reasoning and one example. Confident but fair; acknowledge the strongest counterpoint.",
+  "Founder diary": "First person, behind-the-scenes. What happened, what went wrong, what I changed. Honest, specific, slightly informal."
+};
+const LENGTHS = { short: "about 80 words", medium: "about 180 words", long: "about 300 words" };
+const $ = id => document.getElementById(id);
+
+for (const name of Object.keys(STYLES)) {
+  const o = document.createElement("option"); o.textContent = name; $("style").appendChild(o);
+}
+
+try {
+  const saved = localStorage.getItem("postsmith_key");
+  if (saved) { $("apiKey").value = saved; $("rememberKey").checked = true; }
+} catch (_) {}
+
+function setStatus(msg, isError = false) {
+  $("status").textContent = msg;
+  $("status").className = isError ? "error" : "";
+}
+
+function buildPrompt(v) {
+  return `Write ${v.count} distinct LinkedIn post draft(s).
+
+Topic: ${v.topic}
+Audience: ${v.audience}
+Style: ${v.style} — ${STYLES[v.style]}
+Length: ${LENGTHS[v.length]} each
+${v.points ? `Author's own points, story or opinion (build the post around these, don't invent personal experiences beyond them):\n${v.points}\n` : "The author gave no personal story, so do not invent one; write from insight and observation instead.\n"}
+Rules:
+- Strong first line that earns the "see more" click.
+- Short paragraphs with white space; LinkedIn formatting (no markdown headers, no bold).
+- At most 3 relevant hashtags at the end.
+- Never fabricate statistics, quotes or sources. ${v.useSearch ? "If you cite something from search, name the source in plain words." : "Only use numbers the author supplied."}
+- Each draft must take a different angle.
+
+Output only the drafts, separated by a line containing exactly =====`;
+}
+
+async function generate(v) {
+  const body = {
+    model: v.model,
+    max_tokens: 2500,
+    messages: [{ role: "user", content: buildPrompt(v) }]
+  };
+  if (v.useSearch) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }];
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": v.apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true"
+    },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || `Request failed (${res.status})`);
+  const text = (data.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+  return text.split(/^\s*=====\s*$/m).map(s => s.trim()).filter(Boolean);
+}
+
+function render(drafts) {
+  const box = $("drafts"); box.innerHTML = "";
+  drafts.forEach((d, i) => {
+    const card = document.createElement("div"); card.className = "draft";
+    const pre = document.createElement("pre"); pre.textContent = d;
+    const meta = document.createElement("div"); meta.className = "meta";
+    const count = document.createElement("span");
+    count.textContent = `Draft ${i + 1} · ${d.length} / 3000 characters`;
+    if (d.length > 3000) count.className = "over";
+    const btn = document.createElement("button"); btn.className = "ghost"; btn.type = "button"; btn.textContent = "Copy";
+    btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(d); btn.textContent = "Copied"; }
+      catch (_) { btn.textContent = "Select and copy manually"; }
+      setTimeout(() => (btn.textContent = "Copy"), 1500);
+    };
+    meta.append(count, btn); card.append(pre, meta); box.appendChild(card);
+  });
+}
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = {
+    apiKey: $("apiKey").value.trim(), topic: $("topic").value.trim(), points: $("points").value.trim(),
+    audience: $("audience").value, style: $("style").value, length: $("length").value,
+    count: Number($("count").value), model: $("model").value.trim(), useSearch: $("useSearch").checked
+  };
+  try {
+    if ($("rememberKey").checked) localStorage.setItem("postsmith_key", v.apiKey);
+    else localStorage.removeItem("postsmith_key");
+  } catch (_) {}
+
+  $("go").disabled = true; setStatus("Writing drafts…"); $("drafts").innerHTML = "";
+  try {
+    const drafts = await generate(v);
+    if (!drafts.length) throw new Error("No drafts came back. Try again.");
+    render(drafts); setStatus("");
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    $("go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
